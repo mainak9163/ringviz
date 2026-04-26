@@ -11,11 +11,12 @@ export function createPhysicalNode(
   name: string,
   virtualNodesCount: number = 32
 ): Node {
-  const hash = hashString(name);
+  const normalizedName = name.trim() || `Node-${Date.now()}`;
+  const hash = hashString(normalizedName);
   
   return {
     id: `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    name: name.trim() || `Node-${Date.now()}`,
+    name: normalizedName,
     hash,
     virtualNodesCount,
   };

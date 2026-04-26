@@ -2,8 +2,17 @@
 // Main orchestrator with improved data movement calculation
 
 import type { RingState, Node, Key } from './types/ring';
-import { getAllVirtualNodes } from './nodes';
+import { createKey } from './keys';
+import { createPhysicalNode, getAllVirtualNodes } from './nodes';
 import { createMultipleKeys } from './keys';
+
+function sanitizeVirtualNodesCount(count: number): number {
+  if (!Number.isFinite(count)) {
+    return 32;
+  }
+
+  return Math.min(256, Math.max(1, Math.round(count)));
+}
 
 /**
  * Build complete Ring State + calculate data movement
@@ -66,12 +75,10 @@ export function addPhysicalNodeToState(
   nodeName: string,
   virtualNodesCount: number = 32
 ): RingState {
-  const newNode = {
-    id: `node-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    name: nodeName.trim() || `Node-${Date.now()}`,
-    hash: 0, // Will be set properly inside createPhysicalNode
-    virtualNodesCount,
-  } as Node;
+  const newNode = createPhysicalNode(
+    nodeName,
+    sanitizeVirtualNodesCount(virtualNodesCount)
+  );
 
   const updatedNodes = [...currentState.physicalNodes, newNode];
   const rawKeys = currentState.keys.map(k => k.value);
@@ -99,9 +106,11 @@ export function updateVirtualNodesCount(
   currentState: RingState,
   newCount: number
 ): RingState {
+  const normalizedCount = sanitizeVirtualNodesCount(newCount);
+
   const updatedNodes = currentState.physicalNodes.map(node => ({
     ...node,
-    virtualNodesCount: newCount,
+    virtualNodesCount: normalizedCount,
   }));
 
   const rawKeys = currentState.keys.map(k => k.value);
@@ -112,13 +121,13 @@ export function updateVirtualNodesCount(
  * Add single key (efficient)
  */
 export function addKey(currentState: RingState, keyValue: string): RingState {
-  const newKey = {
-    id: `key-${Date.now()}`,
-    value: keyValue.trim(),
-    hash: 0,
-    normalized: 0,
-    assignedTo: currentState.virtualNodes[0]?.physicalId || '',
-  };
+  const normalizedValue = keyValue.trim();
+
+  if (!normalizedValue || currentState.virtualNodes.length === 0) {
+    return currentState;
+  }
+
+  const newKey = createKey(normalizedValue, currentState.virtualNodes);
 
   return {
     ...currentState,
